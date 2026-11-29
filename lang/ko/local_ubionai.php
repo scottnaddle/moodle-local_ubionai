@@ -128,3 +128,8 @@ $string['errorattemptnotinquiz'] = '이 응시는 이 퀴즈에 속하지 않습
 $string['errorattemptnotfinished'] = '이 응시는 이 퀴즈의 종료된 응시가 아닙니다.';
 $string['errorquestionnotgradable'] = '이 문항은 수동 채점 대상이 아닙니다.';
 $string['errormarkoutofrange'] = '점수 {$a->mark}이(가) 허용 범위 0~{$a->max}를 벗어났습니다.';
+
+// Section functions (per-user service, phase 1).
+$string['errorsectionnotincourse'] = '이 섹션은 이 강좌에 속하지 않습니다.';
+$string['event_section_write_audited'] = 'UBION AI 섹션 쓰기';
+$string['event_section_write_audited_desc'] = 'UBION AI 사용자별 웹 서비스 함수({$a->tool})가 강좌 섹션 {$a->sectionid}에 썼습니다.';

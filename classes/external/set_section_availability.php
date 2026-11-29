@@ -20,6 +20,7 @@ use core_external\external_api;
 use core_external\external_function_parameters;
 use core_external\external_single_structure;
 use core_external\external_value;
+use local_ubionai\event\section_write_audited;
 use local_ubionai\local\helper;
 
 /**
@@ -40,6 +41,12 @@ class set_section_availability extends external_api {
             'courseid' => new external_value(PARAM_INT, 'Course id'),
             'section' => new external_value(PARAM_INT, 'Section number (not id)'),
             'availability' => new external_value(PARAM_RAW, 'core_availability tree as JSON; "" = no restrictions'),
+            'requestid' => new external_value(
+                PARAM_ALPHANUMEXT,
+                'Optional caller request id for audit correlation (dry-run and apply share it)',
+                VALUE_DEFAULT,
+                ''
+            ),
         ]);
     }
 
@@ -49,9 +56,15 @@ class set_section_availability extends external_api {
      * @param int $courseid course id
      * @param int $section section number
      * @param string $availability availability JSON
+     * @param string $requestid optional caller request id for audit correlation
      * @return array
      */
-    public static function execute(int $courseid, int $section, string $availability): array {
+    public static function execute(
+        int $courseid,
+        int $section,
+        string $availability,
+        string $requestid = ''
+    ): array {
         global $CFG, $DB;
         require_once($CFG->dirroot . '/course/lib.php');
 
@@ -59,6 +72,7 @@ class set_section_availability extends external_api {
             'courseid' => $courseid,
             'section' => $section,
             'availability' => $availability,
+            'requestid' => $requestid,
         ]);
         $json = helper::normalise_availability($params['availability'], 'availability');
 
@@ -67,13 +81,36 @@ class set_section_availability extends external_api {
         self::validate_context($context);
         require_capability('moodle/course:update', $context);
 
-        $sectioninfo = helper::get_section($course, $params['section']);
+        $sectioninfo = helper::get_section_in_course($course, $params['section']);
         course_update_section($course, (object) ['id' => $sectioninfo->id], ['availability' => $json]);
+
+        self::audit($sectioninfo, $params['requestid'], [$params['courseid'], $params['section'], $json]);
 
         return [
             'sectionid' => (int) $sectioninfo->id,
             'availability' => $json,
         ];
+    }
+
+    /**
+     * Log the write with its agent provenance (tool, argument hash, request id).
+     *
+     * The standard core\event\course_section_updated is already triggered inside
+     * course_update_section(); this event only adds the agent fields. No argument
+     * value is logged - only a sha256 over the canonicalised arguments.
+     *
+     * @param \section_info $sectioninfo section that was written
+     * @param string $requestid caller request id (may be '')
+     * @param array $args arguments to hash
+     */
+    protected static function audit(\section_info $sectioninfo, string $requestid, array $args): void {
+        $event = section_write_audited::create_from_section(
+            $sectioninfo,
+            'local_ubionai_set_section_availability',
+            helper::audit_arg_hash($args),
+            $requestid
+        );
+        $event->trigger();
     }
 
     /**
