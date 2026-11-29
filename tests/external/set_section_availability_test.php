@@ -132,8 +132,12 @@ final class set_section_availability_test extends \advanced_testcase {
 
         // A non-empty tree: an empty tree ("c":[]) is normalised to null
         // ("no restrictions"), so a real date condition is stored instead.
-        $result = set_section_availability::execute((int) $course->id, 1,
-            '{"op":"&","c":[{"type":"date","d":">=","t":1700000000}],"showc":[true]}');
+        $tree = json_encode([
+            'op' => '&',
+            'c' => [['type' => 'date', 'd' => '>=', 't' => 1700000000]],
+            'showc' => [true],
+        ]);
+        $result = set_section_availability::execute((int) $course->id, 1, $tree);
         $result = external_api::clean_returnvalue(set_section_availability::execute_returns(), $result);
 
         $record = $DB->get_record('course_sections', ['id' => $result['sectionid']], '*', MUST_EXIST);
