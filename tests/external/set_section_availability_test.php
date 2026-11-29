@@ -49,7 +49,13 @@ final class set_section_availability_test extends \advanced_testcase {
         $course = $this->getDataGenerator()->create_course(['numsections' => 1]);
         $sectionid = (int) $DB->get_field('course_sections', 'id', ['course' => $course->id, 'section' => 1], MUST_EXIST);
 
-        $tree = json_encode(['op' => '&', 'c' => [], 'showc' => []]);
+        // A non-empty tree is required: helper::normalise_availability() treats an
+        // empty tree as "no restrictions" (null), so a real condition is stored.
+        $tree = json_encode([
+            'op' => '&',
+            'c' => [['type' => 'date', 'd' => '>=', 't' => 1700000000]],
+            'showc' => [true],
+        ]);
         $result = set_section_availability::execute((int) $course->id, 1, $tree);
         $result = external_api::clean_returnvalue(set_section_availability::execute_returns(), $result);
 
@@ -124,7 +130,10 @@ final class set_section_availability_test extends \advanced_testcase {
         $this->getDataGenerator()->enrol_user((int) $teacher->id, (int) $course->id, 'editingteacher');
         $this->setUser($teacher);
 
-        $result = set_section_availability::execute((int) $course->id, 1, '{"op":"&","c":[],"showc":[]}');
+        // A non-empty tree: an empty tree ("c":[]) is normalised to null
+        // ("no restrictions"), so a real date condition is stored instead.
+        $result = set_section_availability::execute((int) $course->id, 1,
+            '{"op":"&","c":[{"type":"date","d":">=","t":1700000000}],"showc":[true]}');
         $result = external_api::clean_returnvalue(set_section_availability::execute_returns(), $result);
 
         $record = $DB->get_record('course_sections', ['id' => $result['sectionid']], '*', MUST_EXIST);
