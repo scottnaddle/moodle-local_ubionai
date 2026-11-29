@@ -25,8 +25,8 @@
 defined('MOODLE_INTERNAL') || die();
 
 $plugin->component = 'local_ubionai';
-$plugin->version = 2026112900;
+$plugin->version = 2026112901;
 $plugin->requires = 2024100700;
 $plugin->supported = [405, 503];
 $plugin->maturity = MATURITY_ALPHA;
-$plugin->release = '0.8.2';
+$plugin->release = '0.8.3';
