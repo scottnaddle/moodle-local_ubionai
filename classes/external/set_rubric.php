@@ -394,7 +394,7 @@ class set_rubric extends external_api {
             return null;
         }
         $stored = [];
-        foreach ($controller->get_definition_criteria_copy() as $criterion) {
+        foreach ($definition->rubric_criteria ?? [] as $criterion) {
             $levels = [];
             foreach ($criterion['levels'] ?? [] as $level) {
                 $levels[] = [trim((string) $level['definition']), (float) $level['score']];
