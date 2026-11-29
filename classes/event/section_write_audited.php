@@ -73,7 +73,7 @@ final class section_write_audited extends \core\event\base {
      *
      * @return string
      */
-    public function get_name(): string {
+    public static function get_name(): string {
         return get_string('event_section_write_audited', 'local_ubionai');
     }
 
