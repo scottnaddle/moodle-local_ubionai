@@ -877,31 +877,7 @@ class helper {
     public static function get_section_in_course(stdClass $course, int $sectionnum): \section_info {
         $sectioninfo = self::get_section($course, $sectionnum);
         if ((int) $sectioninfo->course !== (int) $course->id) {
-            throw new invalid_parameter_exception(
-                get_string('errorsectionnotincourse', 'local_ubionai', (string) $sectioninfo->id)
-            );
-        }
-        return $sectioninfo;
-    }
-
-    /**
-     * Require a section of the given course by section id, refusing sections of other courses.
-     *
-     * Cross-course guard for section-id based functions: the section must exist and belong to
-     * the course the request names, so a caller can never reach another course's section.
-     *
-     * @param int $courseid course id the request names
-     * @param int $sectionid section id (course_sections.id)
-     * @return \section_info
-     * @throws invalid_parameter_exception when the section does not belong to the course
-     */
-    public static function get_section_by_id_in_course(int $courseid, int $sectionid): \section_info {
-        $course = \get_course($courseid);
-        $sectioninfo = get_fast_modinfo($course)->get_section_info_by_id($sectionid, IGNORE_MISSING);
-        if (!$sectioninfo) {
-            throw new invalid_parameter_exception(
-                get_string('errorsectionnotincourse', 'local_ubionai', (string) $sectionid)
-            );
+            throw new invalid_parameter_exception(get_string('errorsectionnotincourse', 'local_ubionai'));
         }
         return $sectioninfo;
     }

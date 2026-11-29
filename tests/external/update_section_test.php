@@ -98,9 +98,13 @@ final class update_section_test extends \advanced_testcase {
     }
 
     /**
-     * A section of another course is refused (cross-course check).
+     * A non-existent section number is refused before any write.
+     *
+     * The functions take a section number (not a section id), so there is no
+     * cross-course reference to reject here; the cross-course guard lives in
+     * helper::get_section_in_course() as defence in depth.
      */
-    public function test_section_of_another_course_is_rejected(): void {
+    public function test_nonexistent_section_number_is_rejected(): void {
         global $DB;
 
         $course = $this->getDataGenerator()->create_course(['numsections' => 1]);
@@ -182,30 +186,9 @@ final class update_section_test extends \advanced_testcase {
      * The same arguments always produce the same audit hash (dry-run == apply).
      */
     public function test_audit_hash_is_stable(): void {
-        $first = helper_stub::audit_hash_for_test([5, 1, 'Week 1', null]);
-        $second = helper_stub::audit_hash_for_test([5, 1, 'Week 1', null]);
+        $first = helper::audit_arg_hash([5, 1, 'Week 1', null]);
+        $second = helper::audit_arg_hash([5, 1, 'Week 1', null]);
         $this->assertSame($first, $second);
-        $this->assertNotSame($first, helper_stub::audit_hash_for_test([5, 1, 'Week 2', null]));
-    }
-}
-
-/**
- * Test-only accessor for the helper's audit hash.
- *
- * Keeps the hash function internal to the plugin while letting the test pin its stability.
- *
- * @package    local_ubionai
- * @copyright  2026 scottnaddle
- * @license    http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
- */
-final class helper_stub {
-    /**
-     * Compute the audit argument hash through the plugin helper.
-     *
-     * @param array $args arguments
-     * @return string sha256 hex
-     */
-    public static function audit_hash_for_test(array $args): string {
-        return \local_ubionai\local\helper::audit_arg_hash($args);
+        $this->assertNotSame($first, helper::audit_arg_hash([5, 1, 'Week 2', null]));
     }
 }

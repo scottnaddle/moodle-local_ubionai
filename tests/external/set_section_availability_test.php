@@ -88,9 +88,13 @@ final class set_section_availability_test extends \advanced_testcase {
     }
 
     /**
-     * A section of another course is refused (cross-course check).
+     * A non-existent section number is refused before any write.
+     *
+     * The functions take a section number (not a section id), so there is no
+     * cross-course reference to reject here; the cross-course guard lives in
+     * helper::get_section_in_course() as defence in depth.
      */
-    public function test_section_of_another_course_is_rejected(): void {
+    public function test_nonexistent_section_number_is_rejected(): void {
         global $DB;
 
         $course = $this->getDataGenerator()->create_course(['numsections' => 1]);

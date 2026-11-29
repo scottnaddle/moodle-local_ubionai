@@ -83,7 +83,10 @@ final class section_write_audited extends \core\event\base {
      * @return string|null
      */
     public function get_description(): ?string {
-        return get_string('event_section_write_audited_desc', 'local_ubionai');
+        return get_string('event_section_write_audited_desc', 'local_ubionai', (object) [
+            'tool' => $this->other['tool'],
+            'sectionid' => $this->objectid,
+        ]);
     }
 
     /**

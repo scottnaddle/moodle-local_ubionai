@@ -80,12 +80,11 @@ class set_section_availability extends external_api {
         $context = \context_course::instance($course->id);
         self::validate_context($context);
         require_capability('moodle/course:update', $context);
-        require_capability('moodle/course:manageactivities', $context);
 
         $sectioninfo = helper::get_section_in_course($course, $params['section']);
         course_update_section($course, (object) ['id' => $sectioninfo->id], ['availability' => $json]);
 
-        self::audit($sectioninfo, $params['requestid'], [$courseid, $section, $json]);
+        self::audit($sectioninfo, $params['requestid'], [$params['courseid'], $params['section'], $json]);
 
         return [
             'sectionid' => (int) $sectioninfo->id,
