@@ -225,7 +225,7 @@ class set_rubric extends external_api {
     private static function audit(stdClass $course, stdClass $cm, array $params, array $args): void {
         $event = grade_structure_write_audited::create_from_grade_structure(
             \context_course::instance((int) $course->id),
-            (int) $cm->id,
+            (int) $course->id,
             'local_ubionai_set_rubric',
             helper::audit_arg_hash($args),
             (string) ($params['requestid'] ?? '')

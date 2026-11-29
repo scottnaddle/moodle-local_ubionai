@@ -17,6 +17,7 @@
 namespace local_ubionai\external;
 
 use core_external\external_api;
+use local_ubionai\local\helper;
 use PHPUnit\Framework\Attributes\CoversClass;
 
 defined('MOODLE_INTERNAL') || die();
@@ -152,7 +153,8 @@ final class set_rubric_test extends \advanced_testcase {
             set_rubric::execute((int) $course->id, (int) $assign->cmid, 'Hijack', $criteria);
         } finally {
             // The foreign activity stays untouched.
-            $this->assertSame(0, (int) $DB->count_records('grading_areas', ['cmid' => $assign->cmid]));
+            $contextid = \context_module::instance($assign->cmid)->id;
+            $this->assertSame(0, (int) $DB->count_records('grading_areas', ['contextid' => $contextid]));
         }
     }
 

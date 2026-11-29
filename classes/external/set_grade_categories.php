@@ -24,6 +24,7 @@ use core_external\external_value;
 use invalid_parameter_exception;
 use local_ubionai\event\grade_structure_write_audited;
 use local_ubionai\local\helper;
+use stdClass;
 
 /**
  * Build weighted grade categories directly under the course category and move activity grade items into them.

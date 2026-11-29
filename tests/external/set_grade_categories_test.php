@@ -17,6 +17,7 @@
 namespace local_ubionai\external;
 
 use core_external\external_api;
+use local_ubionai\local\helper;
 use PHPUnit\Framework\Attributes\CoversClass;
 
 defined('MOODLE_INTERNAL') || die();

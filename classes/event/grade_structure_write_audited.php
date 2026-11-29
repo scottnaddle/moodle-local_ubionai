@@ -36,13 +36,16 @@ final class grade_structure_write_audited extends \core\event\base {
     protected function init(): void {
         $this->data['crud'] = 'u';
         $this->data['edulevel'] = self::LEVEL_TEACHING;
+        // The rubric and the grade categories both write inside one course, so the
+        // objectid is always the course id.
+        $this->data['objecttable'] = 'course';
     }
 
     /**
      * Create the event from the written structure.
      *
      * @param \context $context course (or module) context of the written structure
-     * @param int $objectid course module id (rubric) or course id (grade categories)
+     * @param int $objectid course id the written structure belongs to
      * @param string $tool external function name, e.g. local_ubionai_set_rubric
      * @param string $arghash sha256 hex of the canonicalised argument JSON (no values in clear)
      * @param string $requestid caller request id, or '' when the request did not carry one
