@@ -128,3 +128,6 @@ $string['errorattemptnotinquiz'] = '이 응시는 이 퀴즈에 속하지 않습
 $string['errorattemptnotfinished'] = '이 응시는 이 퀴즈의 종료된 응시가 아닙니다.';
 $string['errorquestionnotgradable'] = '이 문항은 수동 채점 대상이 아닙니다.';
 $string['errormarkoutofrange'] = '점수 {$a->mark}이(가) 허용 범위 0~{$a->max}를 벗어났습니다.';
+
+// Section functions (per-user service, phase 1).
+$string['errorsectionnotincourse'] = '이 섹션은 이 강좌에 속하지 않습니다.';

@@ -103,6 +103,11 @@ $string['event_site_connected'] = 'UBION AI site connected';
 $string['event_site_connected_desc'] = 'The UBION AI web service connection was provisioned.';
 $string['event_site_disconnected'] = 'UBION AI site disconnected';
 $string['event_site_disconnected_desc'] = 'The UBION AI web service token was deleted.';
+$string['event_section_write_audited'] = 'UBION AI section write';
+$string['event_section_write_audited_desc'] = 'A UBION AI per-user web service function ({$a->tool}) wrote to course section {$a->sectionid}.';
+
+// Cross-course guard.
+$string['errorsectionnotincourse'] = 'The section does not belong to this course.';
 
 // CLI.
 $string['cli_regcode_argv_warning'] = 'Warning: --regcode is visible in the process list and shell history. Prefer --regcode-file or --regcode-file=-.';

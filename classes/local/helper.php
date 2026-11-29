@@ -863,6 +863,63 @@ class helper {
     }
 
     /**
+     * Load a course section by number and assert it belongs to the course.
+     *
+     * Cross-course guard: the section is resolved through the course's own modinfo, and the
+     * resolved section's course is checked against the requested course id, so a caller can
+     * never reach another course's section even via a stale or foreign section reference.
+     *
+     * @param stdClass $course course record
+     * @param int $sectionnum section number (not id)
+     * @return \section_info
+     * @throws invalid_parameter_exception
+     */
+    public static function get_section_in_course(stdClass $course, int $sectionnum): \section_info {
+        $sectioninfo = self::get_section($course, $sectionnum);
+        if ((int) $sectioninfo->course !== (int) $course->id) {
+            throw new invalid_parameter_exception(
+                get_string('errorsectionnotincourse', 'local_ubionai', (string) $sectioninfo->id)
+            );
+        }
+        return $sectioninfo;
+    }
+
+    /**
+     * Require a section of the given course by section id, refusing sections of other courses.
+     *
+     * Cross-course guard for section-id based functions: the section must exist and belong to
+     * the course the request names, so a caller can never reach another course's section.
+     *
+     * @param int $courseid course id the request names
+     * @param int $sectionid section id (course_sections.id)
+     * @return \section_info
+     * @throws invalid_parameter_exception when the section does not belong to the course
+     */
+    public static function get_section_by_id_in_course(int $courseid, int $sectionid): \section_info {
+        $course = \get_course($courseid);
+        $sectioninfo = get_fast_modinfo($course)->get_section_info_by_id($sectionid, IGNORE_MISSING);
+        if (!$sectioninfo) {
+            throw new invalid_parameter_exception(
+                get_string('errorsectionnotincourse', 'local_ubionai', (string) $sectionid)
+            );
+        }
+        return $sectioninfo;
+    }
+
+    /**
+     * Build the audit argument hash: sha256 over the canonicalised argument JSON.
+     *
+     * Values never reach the log; the hash only lets the hub correlate a dry-run
+     * with its apply (the same arguments produce the same hash) and detect drift.
+     *
+     * @param array $args function arguments
+     * @return string 64-char sha256 hex
+     */
+    public static function audit_arg_hash(array $args): string {
+        return hash('sha256', json_encode($args, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES));
+    }
+
+    /**
      * Build the course_update_section() data for a section name and/or summary.
      *
      * @param string|null $name new name (null = unchanged, '' = default name)

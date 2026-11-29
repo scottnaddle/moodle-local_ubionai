@@ -157,6 +157,8 @@ $services = [
             'local_ubionai_delete_modules',
             'local_ubionai_add_quiz_questions',
             'local_ubionai_add_sections',
+            'local_ubionai_update_section',
+            'local_ubionai_set_section_availability',
             'local_ubionai_delete_sections',
             'local_ubionai_get_course_assignments',
             'local_ubionai_list_course_assignments',
