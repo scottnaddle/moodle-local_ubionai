@@ -106,6 +106,10 @@ $string['event_site_disconnected_desc'] = 'The UBION AI web service token was de
 $string['event_section_write_audited'] = 'UBION AI section write';
 $string['event_section_write_audited_desc'] = 'A UBION AI per-user web service function ({$a->tool}) wrote to course section {$a->sectionid}.';
 
+// Grade structure functions (per-user service, phase 2).
+$string['event_grade_structure_write_audited'] = 'UBION AI grading structure write';
+$string['event_grade_structure_write_audited_desc'] = 'A UBION AI per-user web service function ({$a->tool}) wrote the grading structure {$a->objectid}.';
+
 // Cross-course guard.
 $string['errorsectionnotincourse'] = 'The section does not belong to this course.';
 
