@@ -137,3 +137,7 @@ $string['event_section_write_audited_desc'] = 'UBION AI 사용자별 웹 서비�
 // Grade structure functions (per-user service, phase 2).
 $string['event_grade_structure_write_audited'] = 'UBION AI 채점 구조 쓰기';
 $string['event_grade_structure_write_audited_desc'] = 'UBION AI 사용자별 웹 서비스 함수({$a->tool})가 채점 구조 {$a->objectid}에 썼습니다.';
+
+// Badge function (per-user service, phase 3).
+$string['event_badge_write_audited'] = 'UBION AI 배지 쓰기';
+$string['event_badge_write_audited_desc'] = 'UBION AI 사용자별 웹 서비스 함수({$a->tool})가 배지 {$a->badgeid}를 초안으로 만들었습니다(수여 없음).';

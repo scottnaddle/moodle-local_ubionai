@@ -110,6 +110,10 @@ $string['event_section_write_audited_desc'] = 'A UBION AI per-user web service f
 $string['event_grade_structure_write_audited'] = 'UBION AI grading structure write';
 $string['event_grade_structure_write_audited_desc'] = 'A UBION AI per-user web service function ({$a->tool}) wrote the grading structure {$a->objectid}.';
 
+// Badge function (per-user service, phase 3).
+$string['event_badge_write_audited'] = 'UBION AI badge write';
+$string['event_badge_write_audited_desc'] = 'A UBION AI per-user web service function ({$a->tool}) created the badge {$a->badgeid} as a draft (no award).';
+
 // Cross-course guard.
 $string['errorsectionnotincourse'] = 'The section does not belong to this course.';
 

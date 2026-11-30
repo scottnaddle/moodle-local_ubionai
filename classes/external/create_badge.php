@@ -23,7 +23,9 @@ use core_external\external_multiple_structure;
 use core_external\external_single_structure;
 use core_external\external_value;
 use invalid_parameter_exception;
+use local_ubionai\event\badge_write_audited;
 use local_ubionai\local\helper;
+use stdClass;
 
 /**
  * Create a course badge awarded for completing activities and/or the course with a minimum grade.
@@ -49,9 +51,15 @@ class create_badge extends external_api {
             ),
             'enable' => new external_value(
                 PARAM_BOOL,
-                'Enable the badge (and award it to users who already qualify)',
+                'Must be false; enabling (and awarding) is not allowed through this service',
                 VALUE_DEFAULT,
                 false
+            ),
+            'requestid' => new external_value(
+                PARAM_ALPHANUMEXT,
+                'Optional caller request id for audit correlation',
+                VALUE_DEFAULT,
+                ''
             ),
         ]);
     }
@@ -63,7 +71,8 @@ class create_badge extends external_api {
      * @param string $name badge name
      * @param string $description badge description
      * @param string $criteria JSON criteria
-     * @param bool $enable whether to enable the badge
+     * @param bool $enable must be false; enabling and awarding is refused
+     * @param string $requestid optional caller request id for audit correlation
      * @return array
      */
     public static function execute(
@@ -71,7 +80,8 @@ class create_badge extends external_api {
         string $name,
         string $description,
         string $criteria,
-        bool $enable = false
+        bool $enable = false,
+        string $requestid = ''
     ): array {
         global $CFG, $DB, $SITE;
         require_once($CFG->libdir . '/badgeslib.php');
@@ -83,7 +93,13 @@ class create_badge extends external_api {
             'description' => $description,
             'criteria' => $criteria,
             'enable' => $enable,
+            'requestid' => $requestid,
         ]);
+        // The award path (review_all_criteria) would hand badges to users who already qualify, which
+        // involves student data. This web service only creates the badge definition as a draft.
+        if ($params['enable']) {
+            throw new invalid_parameter_exception('Enabling and awarding the badge is not allowed here; enable it in Moodle');
+        }
         $name = trim($params['name']);
         $description = trim($params['description']);
         if ($name === '' || \core_text::strlen($name) > 255) {
@@ -105,6 +121,10 @@ class create_badge extends external_api {
         }
 
         $course = $DB->get_record('course', ['id' => $params['courseid']], '*', MUST_EXIST);
+        // The site (front page) course is not a course badge target.
+        if ((int) $course->id === (int) $SITE->id) {
+            throw new invalid_parameter_exception('Site badges are not allowed; pass a regular course id');
+        }
         $context = \context_course::instance($course->id);
         self::validate_context($context);
         require_capability('moodle/badges:createbadge', $context);
@@ -170,19 +190,42 @@ class create_badge extends external_api {
             $warnings[] = 'No badge image was stored (GD is not available); upload one in the badge settings.';
         }
 
+        // The badge stays a draft: no enable, no review_all_criteria(), so nobody is awarded here.
+        // The award count stays 0 by design.
         $awards = 0;
-        $badge = new badge($badge->id);
-        if ($params['enable']) {
-            $badge->set_status(BADGE_STATUS_ACTIVE);
-            $awards = (int) $badge->review_all_criteria();
-        }
+
+        self::audit($course, (int) $badge->id, $params, [
+            $params['courseid'], $params['name'], $params['description'], $params['criteria'],
+        ]);
 
         return [
             'badgeid' => (int) $badge->id,
-            'status' => $badge->get_status_name(),
+            'status' => (new badge($badge->id))->get_status_name(),
             'awards' => $awards,
             'warnings' => $warnings,
         ];
+    }
+
+    /**
+     * Log the badge creation with its agent provenance (tool, argument hash, request id).
+     *
+     * No argument value is logged - only a sha256 over the validated parameters,
+     * so badge names and criteria never land in the logs.
+     *
+     * @param stdClass $course course record
+     * @param int $badgeid id of the created badge
+     * @param array $params validated parameters (only requestid is read)
+     * @param array $args arguments to hash
+     */
+    private static function audit(stdClass $course, int $badgeid, array $params, array $args): void {
+        $event = badge_write_audited::create_from_badge(
+            \context_course::instance((int) $course->id),
+            $badgeid,
+            'local_ubionai_create_badge',
+            helper::audit_arg_hash($args),
+            (string) ($params['requestid'] ?? '')
+        );
+        $event->trigger();
     }
 
     /**
@@ -286,7 +329,7 @@ class create_badge extends external_api {
         return new external_single_structure([
             'badgeid' => new external_value(PARAM_INT, 'Badge id'),
             'status' => new external_value(PARAM_TEXT, 'Badge status name'),
-            'awards' => new external_value(PARAM_INT, 'Number of users awarded on enabling'),
+            'awards' => new external_value(PARAM_INT, 'Always 0: this service never awards the badge'),
             'warnings' => new external_multiple_structure(new external_value(PARAM_TEXT, 'Warning')),
         ]);
     }
