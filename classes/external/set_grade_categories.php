@@ -22,10 +22,15 @@ use core_external\external_multiple_structure;
 use core_external\external_single_structure;
 use core_external\external_value;
 use invalid_parameter_exception;
+use local_ubionai\event\grade_structure_write_audited;
 use local_ubionai\local\helper;
+use stdClass;
 
 /**
  * Build weighted grade categories directly under the course category and move activity grade items into them.
+ *
+ * The call only reorganises the gradebook structure. Student grades and personal data are
+ * neither read nor written.
  *
  * @package    local_ubionai
  * @copyright  2026 scottnaddle
@@ -59,10 +64,22 @@ class set_grade_categories extends external_api {
     public static function execute_parameters(): external_function_parameters {
         return new external_function_parameters([
             'courseid' => new external_value(PARAM_INT, 'Course id'),
-            'categories' => new external_value(PARAM_RAW,
-                'JSON array: [{"name": "...", "weight": 25, "cmids": [12, {"cmid": 13, "itemnumber": 1}]}]'),
-            'aggregation' => new external_value(PARAM_ALPHAEXT, 'weighted_mean, natural or mean', VALUE_DEFAULT,
-                'weighted_mean'),
+            'categories' => new external_value(
+                PARAM_RAW,
+                'JSON array: [{"name": "...", "weight": 25, "cmids": [12, {"cmid": 13, "itemnumber": 1}]}]'
+            ),
+            'aggregation' => new external_value(
+                PARAM_ALPHAEXT,
+                'weighted_mean, natural or mean',
+                VALUE_DEFAULT,
+                'weighted_mean'
+            ),
+            'requestid' => new external_value(
+                PARAM_ALPHANUMEXT,
+                'Optional caller request id for audit correlation',
+                VALUE_DEFAULT,
+                ''
+            ),
         ]);
     }
 
@@ -72,9 +89,15 @@ class set_grade_categories extends external_api {
      * @param int $courseid course id
      * @param string $categories JSON categories
      * @param string $aggregation aggregation of the course category (and of new child categories)
+     * @param string $requestid optional caller request id for audit correlation
      * @return array
      */
-    public static function execute(int $courseid, string $categories, string $aggregation = 'weighted_mean'): array {
+    public static function execute(
+        int $courseid,
+        string $categories,
+        string $aggregation = 'weighted_mean',
+        string $requestid = ''
+    ): array {
         global $CFG, $DB;
         require_once($CFG->libdir . '/gradelib.php');
 
@@ -82,6 +105,7 @@ class set_grade_categories extends external_api {
             'courseid' => $courseid,
             'categories' => $categories,
             'aggregation' => $aggregation,
+            'requestid' => $requestid,
         ]);
         $aggregations = self::aggregations();
         if (!array_key_exists($params['aggregation'], $aggregations)) {
@@ -95,16 +119,23 @@ class set_grade_categories extends external_api {
         require_capability('moodle/grade:manage', $context);
 
         $specs = self::parse_categories($params['categories'], $aggregationcode !== GRADE_AGGREGATE_MEAN);
-        // Resolve every grade item before changing anything.
+        // Resolve every grade item before changing anything. The course modinfo is the only
+        // way a cmid is resolved, so a foreign cmid can never reach another course's items.
         $modinfo = get_fast_modinfo($course);
         $seen = [];
         foreach ($specs as $index => &$spec) {
             $spec['items'] = [];
             foreach ($spec['refs'] as [$cmid, $itemnumber]) {
                 foreach (self::resolve_grade_items($modinfo, $course->id, $cmid, $itemnumber, $index) as $item) {
+                    if ((int) $item->courseid !== (int) $course->id) {
+                        throw new invalid_parameter_exception(
+                            "categories[{$index}]: grade item {$item->id} does not belong to course {$course->id}"
+                        );
+                    }
                     if (isset($seen[$item->id])) {
                         throw new invalid_parameter_exception(
-                            "Grade item {$item->id} (cmid {$cmid}) is listed in more than one category");
+                            "Grade item {$item->id} (cmid {$cmid}) is listed in more than one category"
+                        );
                     }
                     $seen[$item->id] = true;
                     $spec['items'][] = $item;
@@ -114,12 +145,14 @@ class set_grade_categories extends external_api {
         unset($spec);
 
         $transaction = $DB->start_delegated_transaction();
+        $changed = false;
 
         $coursecategory = \grade_category::fetch_course_category($course->id);
         if ((int) $coursecategory->aggregation !== $aggregationcode) {
             // set_properties() also converts the weights of the existing children.
             \grade_category::set_properties($coursecategory, (object) ['aggregation' => $aggregationcode]);
             $coursecategory->update(self::SOURCE);
+            $changed = true;
         }
 
         $result = [];
@@ -137,10 +170,11 @@ class set_grade_categories extends external_api {
                 $category->apply_forced_settings();
                 $category->insert(self::SOURCE);
                 $created = true;
+                $changed = true;
             }
 
             $categoryitem = $category->load_grade_item();
-            if ($spec['weight'] !== null) {
+            if ($spec['weight'] !== null && self::category_weight_differs($aggregationcode, $categoryitem, $spec['weight'])) {
                 if ($aggregationcode === GRADE_AGGREGATE_WEIGHTED_MEAN) {
                     $categoryitem->aggregationcoef = $spec['weight'];
                 } else if ($aggregationcode === GRADE_AGGREGATE_SUM) {
@@ -149,12 +183,14 @@ class set_grade_categories extends external_api {
                     $categoryitem->weightoverride = 1;
                 }
                 $categoryitem->update(self::SOURCE);
+                $changed = true;
             }
 
             $itemids = [];
             foreach ($spec['items'] as $item) {
                 if ((int) $item->categoryid !== (int) $category->id) {
                     $item->set_parent($category->id);
+                    $changed = true;
                 }
                 $itemids[] = (int) $item->id;
             }
@@ -171,17 +207,65 @@ class set_grade_categories extends external_api {
 
         $transaction->allow_commit();
 
+        if ($changed) {
+            self::audit($course, $params, [
+                $params['courseid'], $params['categories'], $params['aggregation'],
+            ]);
+        }
+
         // Grade items that still sit directly in the course category also take part in its aggregation.
-        $uncategorised = $DB->count_records_select('grade_items',
+        $uncategorised = $DB->count_records_select(
+            'grade_items',
             "courseid = :courseid AND categoryid = :categoryid AND itemtype <> 'course' AND itemtype <> 'category'",
-            ['courseid' => $course->id, 'categoryid' => $coursecategory->id]);
+            ['courseid' => $course->id, 'categoryid' => $coursecategory->id]
+        );
 
         return [
             'coursecategoryid' => (int) $coursecategory->id,
             'aggregation' => $params['aggregation'],
             'categories' => $result,
             'uncategorised' => $uncategorised,
+            'changed' => $changed,
         ];
+    }
+
+    /**
+     * Whether the stored category weight differs from the requested one.
+     *
+     * @param int $aggregationcode GRADE_AGGREGATE_* constant
+     * @param \grade_item $categoryitem grade item of the category total
+     * @param float $weight requested weight
+     * @return bool
+     */
+    private static function category_weight_differs(int $aggregationcode, \grade_item $categoryitem, float $weight): bool {
+        if ($aggregationcode === GRADE_AGGREGATE_WEIGHTED_MEAN) {
+            return (float) $categoryitem->aggregationcoef != $weight;
+        }
+        if ($aggregationcode === GRADE_AGGREGATE_SUM) {
+            return (float) $categoryitem->aggregationcoef2 != $weight / 100 || empty($categoryitem->weightoverride);
+        }
+        return false;
+    }
+
+    /**
+     * Log the write with its agent provenance (tool, argument hash, request id).
+     *
+     * No argument value is logged - only a sha256 over the canonicalised arguments,
+     * so category content never lands in the logs.
+     *
+     * @param stdClass $course course record
+     * @param array $params validated parameters (only requestid is read)
+     * @param array $args arguments to hash
+     */
+    private static function audit(stdClass $course, array $params, array $args): void {
+        $event = grade_structure_write_audited::create_from_grade_structure(
+            \context_course::instance((int) $course->id),
+            (int) $course->id,
+            'local_ubionai_set_grade_categories',
+            helper::audit_arg_hash($args),
+            (string) ($params['requestid'] ?? '')
+        );
+        $event->trigger();
     }
 
     /**
@@ -235,12 +319,15 @@ class set_grade_categories extends external_api {
             foreach ($cmids as $j => $ref) {
                 if (is_int($ref) && $ref > 0) {
                     $refs[] = [$ref, null];
-                } else if (is_array($ref) && is_int($ref['cmid'] ?? null) && $ref['cmid'] > 0
-                        && is_int($ref['itemnumber'] ?? null) && $ref['itemnumber'] >= 0) {
+                } else if (
+                    is_array($ref) && is_int($ref['cmid'] ?? null) && $ref['cmid'] > 0
+                        && is_int($ref['itemnumber'] ?? null) && $ref['itemnumber'] >= 0
+                ) {
                     $refs[] = [$ref['cmid'], $ref['itemnumber']];
                 } else {
                     throw new invalid_parameter_exception(
-                        "{$where}.cmids[{$j}] must be a cmid or {\"cmid\": int, \"itemnumber\": int}");
+                        "{$where}.cmids[{$j}] must be a cmid or {\"cmid\": int, \"itemnumber\": int}"
+                    );
                 }
             }
             $specs[] = ['name' => $name, 'weight' => $weight, 'refs' => $refs];
@@ -259,8 +346,13 @@ class set_grade_categories extends external_api {
      * @return \grade_item[]
      * @throws invalid_parameter_exception
      */
-    private static function resolve_grade_items(\course_modinfo $modinfo, int $courseid, int $cmid, ?int $itemnumber,
-            int $index): array {
+    private static function resolve_grade_items(
+        \course_modinfo $modinfo,
+        int $courseid,
+        int $cmid,
+        ?int $itemnumber,
+        int $index
+    ): array {
         $cm = $modinfo->get_cms()[$cmid] ?? null;
         if (!$cm) {
             throw new invalid_parameter_exception("categories[{$index}]: cmid {$cmid} is not an activity of this course");
@@ -308,13 +400,21 @@ class set_grade_categories extends external_api {
                 'name' => new external_value(PARAM_TEXT, 'Category name'),
                 'categoryid' => new external_value(PARAM_INT, 'Grade category id'),
                 'gradeitemid' => new external_value(PARAM_INT, 'Grade item id of the category total'),
-                'weight' => new external_value(PARAM_FLOAT, 'Weight set on the category', VALUE_REQUIRED, null,
-                    NULL_ALLOWED),
+                'weight' => new external_value(
+                    PARAM_FLOAT,
+                    'Weight set on the category',
+                    VALUE_REQUIRED,
+                    null,
+                    NULL_ALLOWED
+                ),
                 'created' => new external_value(PARAM_BOOL, 'Whether the category was created by this call'),
                 'itemids' => new external_multiple_structure(new external_value(PARAM_INT, 'Grade item id moved in')),
             ])),
-            'uncategorised' => new external_value(PARAM_INT,
-                'Activity grade items still directly in the course category (they count in its aggregation too)'),
+            'uncategorised' => new external_value(
+                PARAM_INT,
+                'Activity grade items still directly in the course category (they count in its aggregation too)'
+            ),
+            'changed' => new external_value(PARAM_BOOL, 'Whether anything was created, moved or reweighted'),
         ]);
     }
 }

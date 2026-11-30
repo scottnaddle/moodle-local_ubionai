@@ -20,6 +20,7 @@ use core_external\external_api;
 use core_external\external_function_parameters;
 use core_external\external_single_structure;
 use core_external\external_value;
+use local_ubionai\event\section_write_audited;
 use local_ubionai\local\helper;
 
 /**
@@ -39,10 +40,26 @@ class update_section extends external_api {
         return new external_function_parameters([
             'courseid' => new external_value(PARAM_INT, 'Course id'),
             'section' => new external_value(PARAM_INT, 'Section number (not id)'),
-            'name' => new external_value(PARAM_TEXT, 'New section name; null = unchanged, "" = default name',
-                VALUE_DEFAULT, null, NULL_ALLOWED),
-            'summary' => new external_value(PARAM_RAW, 'New summary (HTML); null = unchanged',
-                VALUE_DEFAULT, null, NULL_ALLOWED),
+            'name' => new external_value(
+                PARAM_TEXT,
+                'New section name; null = unchanged, "" = default name',
+                VALUE_DEFAULT,
+                null,
+                NULL_ALLOWED
+            ),
+            'summary' => new external_value(
+                PARAM_RAW,
+                'New summary (HTML); null = unchanged',
+                VALUE_DEFAULT,
+                null,
+                NULL_ALLOWED
+            ),
+            'requestid' => new external_value(
+                PARAM_ALPHANUMEXT,
+                'Optional caller request id for audit correlation (dry-run and apply share it)',
+                VALUE_DEFAULT,
+                ''
+            ),
         ]);
     }
 
@@ -53,9 +70,16 @@ class update_section extends external_api {
      * @param int $section section number
      * @param string|null $name new name
      * @param string|null $summary new summary
+     * @param string $requestid optional caller request id for audit correlation
      * @return array
      */
-    public static function execute(int $courseid, int $section, ?string $name = null, ?string $summary = null): array {
+    public static function execute(
+        int $courseid,
+        int $section,
+        ?string $name = null,
+        ?string $summary = null,
+        string $requestid = ''
+    ): array {
         global $CFG, $DB;
         require_once($CFG->dirroot . '/course/lib.php');
 
@@ -64,6 +88,7 @@ class update_section extends external_api {
             'section' => $section,
             'name' => $name,
             'summary' => $summary,
+            'requestid' => $requestid,
         ]);
 
         $course = $DB->get_record('course', ['id' => $params['courseid']], '*', MUST_EXIST);
@@ -71,17 +96,40 @@ class update_section extends external_api {
         self::validate_context($context);
         require_capability('moodle/course:update', $context);
 
-        $sectioninfo = helper::get_section($course, $params['section']);
+        $sectioninfo = helper::get_section_in_course($course, $params['section']);
         $data = helper::section_fields($params['name'], $params['summary']);
         if ($data) {
             // Pass a plain record: course_update_section() writes the new values back onto it.
             course_update_section($course, (object) ['id' => $sectioninfo->id], $data);
+            self::audit($sectioninfo, $params['requestid'], [$params['courseid'], $params['section'],
+                $params['name'], $params['summary']]);
         }
 
         return [
             'sectionid' => (int) $sectioninfo->id,
             'updated' => !empty($data),
         ];
+    }
+
+    /**
+     * Log the write with its agent provenance (tool, argument hash, request id).
+     *
+     * The standard core\event\course_section_updated is already triggered inside
+     * course_update_section(); this event only adds the agent fields. No argument
+     * value is logged - only a sha256 over the canonicalised arguments.
+     *
+     * @param \section_info $sectioninfo section that was written
+     * @param string $requestid caller request id (may be '')
+     * @param array $args arguments to hash
+     */
+    protected static function audit(\section_info $sectioninfo, string $requestid, array $args): void {
+        $event = section_write_audited::create_from_section(
+            $sectioninfo,
+            'local_ubionai_update_section',
+            helper::audit_arg_hash($args),
+            $requestid
+        );
+        $event->trigger();
     }
 
     /**
