@@ -47,7 +47,7 @@ final class create_badge_test extends \advanced_testcase {
     public function test_teacher_creates_draft_badge(): void {
         global $DB;
 
-        $course = $this->getDataGenerator()->create_course();
+        $course = $this->getDataGenerator()->create_course(['enablecompletion' => 1]);
         $teacher = $this->getDataGenerator()->create_user();
         $this->getDataGenerator()->enrol_user((int) $teacher->id, (int) $course->id, 'editingteacher');
         $this->setUser($teacher);
@@ -148,7 +148,7 @@ final class create_badge_test extends \advanced_testcase {
         $this->getDataGenerator()->enrol_user((int) $teacher->id, (int) $other->id, 'editingteacher');
         $this->setUser($teacher);
 
-        $this->expectException(\required_capability_exception::class);
+        $this->expectException(\require_login_exception::class);
         create_badge::execute((int) $course->id, 'B', 'd', json_encode(['min_course_grade' => 1]));
     }
 
@@ -156,7 +156,7 @@ final class create_badge_test extends \advanced_testcase {
      * A cmid from another course is refused.
      */
     public function test_cross_course_cmid_is_refused(): void {
-        $course = $this->getDataGenerator()->create_course();
+        $course = $this->getDataGenerator()->create_course(['enablecompletion' => 1]);
         $other = $this->getDataGenerator()->create_course();
         $assign = $this->getDataGenerator()->create_module('assign', ['course' => $other->id]);
         $teacher = $this->getDataGenerator()->create_user();
@@ -165,6 +165,7 @@ final class create_badge_test extends \advanced_testcase {
 
         $criteria = json_encode(['activities' => [(int) $assign->cmid]]);
         $this->expectException(\invalid_parameter_exception::class);
+        $this->expectExceptionMessage('is not an activity of this course');
         create_badge::execute((int) $course->id, 'Hijack', 'd', $criteria);
     }
 
@@ -209,7 +210,7 @@ final class create_badge_test extends \advanced_testcase {
      * The audit event carries the $params hash and only fires when a badge was created.
      */
     public function test_audit_event_uses_params_hash(): void {
-        $course = $this->getDataGenerator()->create_course();
+        $course = $this->getDataGenerator()->create_course(['enablecompletion' => 1]);
         $teacher = $this->getDataGenerator()->create_user();
         $this->getDataGenerator()->enrol_user((int) $teacher->id, (int) $course->id, 'editingteacher');
         $this->setUser($teacher);
